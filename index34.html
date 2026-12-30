@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Northstar</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+     <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f5f8fc;
+        }
+
+        .container {
+            width: 85%;
+            margin: 40px auto;
+            padding: 25px;
+            background-color: white;
+            border-radius: 15px;
+        }
+
+        h1 {
+            color: #263746;
+            font-size: 28px;
+        }
+
+        .subtitle {
+            color: #888;
+            margin-top: 8px;
+            margin-bottom: 30px;
+        }
+
+        nav {
+            background-color: #34495e;
+            padding: 25px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        nav h2 {
+            color: white;
+        }
+
+        nav a {
+            color: white;
+            text-decoration: none;
+            margin: 0 15px;
+            font-size: 14px;
+        }
+
+        .hero {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 65px 30px;
+        }
+
+        .hero h2 {
+            font-size: 32px;
+            color: #263746;
+            margin-bottom: 15px;
+        }
+
+        .hero p {
+            color: #777;
+            margin-bottom: 25px;
+        }
+
+        button {
+            background-color: #527ed1;
+            color: white;
+            border: none;
+            padding: 14px 25px;
+            border-radius: 7px;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        .mountain {
+            width: 220px;
+            height: 190px;
+            background-color: #dceafa;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 90px;
+        }
+
+        @media(max-width: 600px) {
+            nav, .hero {
+                flex-direction: column;
+                gap: 25px;
+                text-align: center;
+            }
+
+            nav a {
+                margin: 5px;
+            }
+        }
+    </style>
+  <div class="container">
+    <header>
+      <h1>NORTHSTAR</h1>
+      <p>Explore the world • Travel &amp; lifestyle</p>
+    </header>
+
+    <nav>
+      <div class="logo">NORTHSTAR</div>
+      <a href="#">HOME</a>
+      <a href="#">DESTINATIONS</a>
+      <a href="#">JOURNAL</a>
+      <a href="#">ABOUT</a>
+    </nav>
+
+    <main class="hero">
+      <div>
+        <h2>Find your next adventure</h2>
+        <p>Discover places, stories and experiences.</p>
+        <a href="#" class="button">EXPLORE NOW</a>
+      </div>
+      <div class="art">
+        <div class="sun"></div>
+        <div class="mountain"></div>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
