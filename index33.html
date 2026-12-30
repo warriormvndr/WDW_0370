@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Page</title>
+<style>
+header, footer { background: #1a237e; color: white; text-align: center; padding: 10px; }
+main { width: 80%; margin: auto; }
+table { width: 100%; border-collapse: collapse; margin-bottom: 15px; }
+th, td { border: 1px solid #999; padding: 6px; }
+th { background: #e8e8f5; }
+</style>
+</head>
+<body>
+<header><h1>ABC College Admission 2026</h1></header>
+<main>
+  <h2>Courses and Fees</h2>
+  <table>
+    <caption>Available Courses</caption>
+    <tr><th>Course</th><th>Seats</th><th>Fees</th></tr>
+    <tr><td>B.Tech CSE</td><td>120</td><td>&#8377;90,000</td></tr>
+    <tr><td>BCA</td><td>60</td><td>&#8377;45,000</td></tr>
+  </table>
+  <form method="post" action="submit.php">
+    <fieldset>
+      <legend>Application Form</legend>
+      <p><label for="name">Name:</label><br><input type="text" id="name" required></p>
+      <p><label for="email">Email:</label><br><input type="email" id="email" required></p>
+      <p><label for="course">Course:</label><br>
+        <select id="course"><option>B.Tech CSE</option><option>BCA</option></select></p>
+      <p><label for="st">Statement:</label><br>
+        <textarea id="st" rows="3" cols="45" required></textarea></p>
+      <button type="submit">Apply</button>
+    </fieldset>
+  </form>
+</main>
+<footer>&copy; 2026 ABC College</footer>
+</body>
+</html>
+<!-- Name-Manvendra Pratap Singh, Admission No-2026B15310370, Class-AI-ML(04) -->
