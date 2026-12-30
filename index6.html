@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Real Tiny Neural Network</title>
+<style>
+  :root {
+    --page: #0d0e10; --text: #e6e9ef; --muted: #9aa3b2;
+    --ctl-bg: #14161a; --ctl-border: #2a2f38;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px; background: var(--page); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1100px; margin: 0 auto; }
+  .desc { color: var(--muted); font-size: 16px; line-height: 1.5; margin: 0 0 14px; max-width: 72ch; }
+
+  .panel { position: relative; height: min(70vh, 620px); min-height: 400px;
+    border: 1px solid #1f2433; border-radius: 18px; overflow: hidden;
+    background: radial-gradient(ellipse at center, #0c1426 0%, #080d1a 55%, #04060b 100%); }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #8fd0f5; }
+  .title { position: absolute; top: 18px; left: 20px; font-size: 13px; letter-spacing: 0.18em; color: #7c8aa0; pointer-events: none; }
+  .stats { position: absolute; left: 20px; right: 20px; bottom: 14px; font-size: 13px; display: flex; gap: 6px 22px; flex-wrap: wrap; pointer-events: none; }
+
+  .controls { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center; }
+  .controls label { font-size: 14px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  input[type="text"] { flex: 1 1 200px; min-width: 0; font: inherit; font-size: 14px; padding: 8px 12px;
+    color: var(--text); background: var(--ctl-bg); border: 1px solid var(--ctl-border); border-radius: 10px; }
+  button { font: inherit; font-size: 14px; padding: 8px 16px; color: var(--text); background: var(--ctl-bg);
+    border: 1px solid var(--ctl-border); border-radius: 10px; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #ff9d6b; outline-offset: 2px; }
+  .outlabel { margin: 18px 0 6px; font-size: 14px; color: var(--muted); }
+  .out { min-height: 5.5em; padding: 12px 14px; border: 1px solid var(--ctl-border); border-radius: 12px; background: var(--ctl-bg);
+    color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="desc">This is a real model, just a very small one. About 5,000 parameters are trained live in your browser with backpropagation and the Adam optimiser. It reads the last 6 characters and predicts the next one. Part of the text is held back, so the accuracy shown is measured on text the model has never trained on. The glow shows its true activations and the lines show its strongest learned weights. In the corner, amber is the training loss and blue is the held-out loss.</p>
+
+  <div class="panel">
+    <canvas id="c" aria-label="Live view of a small neural network predicting the next character"></canvas>
+    <div class="title mono">REAL MODEL / TRAINING LIVE</div>
+    <div class="stats mono">
+      <span>PARAMS <b id="sP">0</b></span>
+      <span>STEPS <b id="sS">0</b></span>
+      <span>TRAIN LOSS <b id="sL">0</b></span>
+      <span>HELD-OUT LOSS <b id="sV">0</b></span>
+      <span>HELD-OUT ACCURACY <b id="sA">0%</b></span>
+      <span>TEMP <b id="sT">0.8</b></span>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="train" type="button">Pause training</button>
+    <button id="reset" type="button">Reset weights</button>
+    <label>Temperature <input type="range" id="temp" min="0.3" max="1.6" step="0.05" value="0.8"></label>
+  </div>
+  <div class="controls">
+    <input type="text" id="seed" placeholder="Seed text, for example: the mind" maxlength="40" aria-label="Seed text">
+    <button id="go" type="button">Write from seed</button>
+  </div>
+
+  <div class="outlabel">What the model is writing, one character at a time</div>
+  <div class="out" id="out"></div>
+</div>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const cv = $('c'), ctx = cv.getContext('2d');
+  let W = 0, H_ = 0, dpr = 1;
+  function resize() {
+    const r = cv.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = r.width; H_ = r.height;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H_ * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    layout();
+  }
+
+  /* ---------- data ---------- */
+  const corpus = "a neural network is made of layers. the first layer receives the input, the last layer gives the answer, and the layers in between look for patterns. every connection has a weight, and a weight is just a number. a large positive weight means the signal matters, and a small weight means it can be ignored. during training the network reads an example, makes a guess and measures how wrong the guess was. the amount of error is called the loss. a good network has a low loss. to lower the loss, the network moves each weight a tiny step in the direction that makes the error smaller. this method is called gradient descent, and the backward flow of the error is called backpropagation. a network that trains for a long time can remember its text perfectly, but remembering is not the same as understanding. to test a network we show it text it has never seen and check whether its guesses are still good. if they are, the network has learned a pattern and not only a page. words are built from letters, and letters follow each other in habits. after the letters t and h, an e is likely to come, and after a space a new word begins. the network finds these habits by itself, because the habits help it to guess. a larger network with more cells and more text can find more habits, longer habits and rarer habits. this is how the great language models learn to write essays, to answer questions and to explain ideas. they are the same idea as this small network, only much bigger. the mind is a network of tiny cells. each cell listens to its neighbours and sends a small signal when it has heard enough. a single cell knows very little, but together they learn to see, to speak and to remember. a language model learns in a similar way. it reads a great deal of text and guesses the next letter or word. when it guesses wrong, the weights between its neurons change a little. after many small changes the guesses become better. the network does not store sentences like a book. it stores patterns, and it uses them to write new sentences. signals flow forward through the layers, and the error flows backward to teach each connection how to improve. learning is slow at first, then it speeds up, and soon the noise turns into words. ";
+  const text = corpus.toLowerCase().replace(/[^a-z ,.]/g, ' ').replace(/\s+/g, ' ');
+  const vocab = Array.from(new Set(text.split(''))).sort(), V = vocab.length, ix = {};
+  vocab.forEach((c, i) => ix[c] = i);
+  const C = 6, E = 8, H = 64, IN = C * E, LR0 = 0.01, BATCH = 64;
+  const data = [];
+  for (let i = C; i < text.length; i++) {
+    const cx = []; for (let c = 0; c < C; c++) cx.push(ix[text[i - C + c]]);
+    data.push({ c: cx, t: ix[text[i]] });
+  }
+  const nVal = Math.floor(data.length * 0.15), valData = data.slice(-nVal), trainData = data.slice(0, -nVal);
+
+  /* ---------- the model ---------- */
+  function gauss() { const u = 1 - Math.random(), v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.2832 * v); }
+  function rand(n, s) { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = gauss() * s; return a; }
+  let Emb, W1, b1, W2, b2, steps = 0, loss = Math.log(V), hist = [], vhist = [], valLoss = Math.log(V), valAcc = 0, opt = [];
+  function init() {
+    Emb = rand(V * E, 0.3); W1 = rand(IN * H, 1 / Math.sqrt(IN)); b1 = new Float32Array(H);
+    W2 = rand(H * V, 1 / Math.sqrt(H)); b2 = new Float32Array(V);
+    steps = 0; loss = Math.log(V); hist = []; vhist = []; valLoss = Math.log(V); valAcc = 0;
+    opt = [Emb, W1, b1, W2, b2].map(p => ({ m: new Float32Array(p.length), v: new Float32Array(p.length) }));
+  }
+  const mk = () => ({ x: new Float32Array(IN), h: new Float32Array(H), z: new Float32Array(V), p: new Float32Array(V) });
+  function forward(cx, st) {
+    const { x, h, z, p } = st;
+    for (let c = 0; c < C; c++) for (let e = 0; e < E; e++) x[c * E + e] = Emb[cx[c] * E + e];
+    for (let j = 0; j < H; j++) { let s = b1[j]; for (let i = 0; i < IN; i++) s += x[i] * W1[i * H + j]; h[j] = Math.tanh(s); }
+    let m = -1e9;
+    for (let k = 0; k < V; k++) { let s = b2[k]; for (let j = 0; j < H; j++) s += h[j] * W2[j * V + k]; z[k] = s; if (s > m) m = s; }
+    let sum = 0;
+    for (let k = 0; k < V; k++) sum += p[k] = Math.exp(z[k] - m);
+    for (let k = 0; k < V; k++) p[k] /= sum;
+  }
+
+  const stT = mk(), gE = new Float32Array(V * E), gW1 = new Float32Array(IN * H), gb1 = new Float32Array(H),
+        gW2 = new Float32Array(H * V), gb2 = new Float32Array(V), dz = new Float32Array(V), dp = new Float32Array(H), dx = new Float32Array(IN);
+  function trainBatch(B) {
+    gE.fill(0); gW1.fill(0); gb1.fill(0); gW2.fill(0); gb2.fill(0);
+    let l = 0;
+    for (let b = 0; b < B; b++) {
+      const d = trainData[Math.random() * trainData.length | 0];
+      forward(d.c, stT);
+      const { x, h, p } = stT;
+      l -= Math.log(p[d.t] + 1e-9);
+      for (let k = 0; k < V; k++) { dz[k] = p[k] - (k === d.t ? 1 : 0); gb2[k] += dz[k]; }
+      for (let j = 0; j < H; j++) {
+        let s = 0;
+        for (let k = 0; k < V; k++) { gW2[j * V + k] += h[j] * dz[k]; s += W2[j * V + k] * dz[k]; }
+        dp[j] = s * (1 - h[j] * h[j]); gb1[j] += dp[j];
+      }
+      for (let i = 0; i < IN; i++) {
+        let s = 0;
+        for (let j = 0; j < H; j++) { gW1[i * H + j] += x[i] * dp[j]; s += W1[i * H + j] * dp[j]; }
+        dx[i] = s;
+      }
+      for (let c = 0; c < C; c++) for (let e = 0; e < E; e++) gE[d.c[c] * E + e] += dx[c * E + e];
+    }
+    // Adam optimiser with cosine learning-rate decay
+    const ps = [Emb, W1, b1, W2, b2], gs = [gE, gW1, gb1, gW2, gb2], t = steps + 1;
+    const lr = LR0 * (0.1 + 0.45 * (1 + Math.cos(Math.PI * Math.min(1, steps / 6000)))), c1 = 1 - Math.pow(0.9, t), c2 = 1 - Math.pow(0.999, t);
+    for (let n = 0; n < 5; n++) {
+      const P = ps[n], G = gs[n], M = opt[n].m, S = opt[n].v;
+      for (let i = 0; i < P.length; i++) {
+        const g = G[i] / B + 1e-4 * P[i];
+        M[i] = 0.9 * M[i] + 0.1 * g; S[i] = 0.999 * S[i] + 0.001 * g * g;
+        P[i] -= lr * (M[i] / c1) / (Math.sqrt(S[i] / c2) + 1e-8);
+      }
+    }
+    loss = steps === 0 ? l / B : loss * 0.97 + (l / B) * 0.03;
+    steps++;
+    if (steps % 8 === 0) {
+      evalVal(); hist.push(loss); vhist.push(valLoss);
+      if (hist.length > 160) { hist.shift(); vhist.shift(); }
+    }
+  }
+
+  /* ---------- held-out evaluation ---------- */
+  const stV = mk();
+  function evalVal() {
+    let l = 0, ok = 0;
+    for (const d of valData) {
+      forward(d.c, stV);
+      l -= Math.log(stV.p[d.t] + 1e-9);
+      let a = 0; for (let k = 1; k < V; k++) if (stV.p[k] > stV.p[a]) a = k;
+      if (a === d.t) ok++;
+    }
+    valLoss = l / valData.length; valAcc = ok / valData.length;
+  }
+
+  /* ---------- generation ---------- */
+  const stD = mk();
+  let temp = 0.8, gctx = [], dispCtx = [], picked = -1, out = '';
+  function setSeed(s) {
+    const chars = s.toLowerCase().split('').filter(c => ix[c] !== undefined);
+    const pad = []; while (pad.length + chars.length < C) pad.push(' ');
+    gctx = pad.concat(chars).slice(-C).map(c => ix[c]);
+    out = chars.join(''); $('out').textContent = out;
+  }
+  function genStep() {
+    dispCtx = gctx.slice();
+    forward(gctx, stD);
+    let m = -1e9; for (let k = 0; k < V; k++) if (stD.z[k] > m) m = stD.z[k];
+    const q = new Float32Array(V); let sum = 0;
+    for (let k = 0; k < V; k++) sum += q[k] = Math.exp((stD.z[k] - m) / temp);
+    let r = Math.random() * sum, c = 0;
+    for (; c < V - 1; c++) { r -= q[c]; if (r <= 0) break; }
+    picked = c; gctx.shift(); gctx.push(c);
+    out += vocab[c]; if (out.length > 600) out = out.slice(-500);
+    $('out').textContent = out;
+  }
+
+  /* ---------- layout and drawing ---------- */
+  let pIn = [], pH = [], pO = [], eIn = [], eOut = [], frame = 0;
+  const dX = new Float32Array(IN), dH = new Float32Array(H), dP = new Float32Array(V);
+  function layout() {
+    const top = 70, bot = H_ - 50, slotIn = (bot - top) / (IN + (C - 1) * 2);
+    const xi = Math.max(70, W * 0.2), hx = W * 0.5, dxh = Math.min(36, W * 0.07), xo = W * 0.82;
+    pIn = []; pH = []; pO = [];
+    for (let c = 0; c < C; c++) for (let e = 0; e < E; e++) pIn.push([xi, top + (c * (E + 2) + e + 0.5) * slotIn]);
+    for (let j = 0; j < H; j++) pH.push([hx + (Math.floor(j / 16) - 1.5) * dxh, top + ((j % 16) + 0.5) * (bot - top) / 16]);
+    for (let k = 0; k < V; k++) pO.push([xo, top + (k + 0.5) * (bot - top) / V]);
+  }
+  function pickEdges() {
+    eIn = []; eOut = [];
+    for (let j = 0; j < H; j++) {
+      const a = [], b = [];
+      for (let i = 0; i < IN; i++) a.push([i, W1[i * H + j]]);
+      for (let k = 0; k < V; k++) b.push([k, W2[j * V + k]]);
+      a.sort((p, q) => Math.abs(q[1]) - Math.abs(p[1])); b.sort((p, q) => Math.abs(q[1]) - Math.abs(p[1]));
+      for (let n = 0; n < 3; n++) eIn.push({ i: a[n][0], j: j, w: a[n][1] });
+      for (let n = 0; n < 2; n++) eOut.push({ j: j, k: b[n][0], w: b[n][1] });
+    }
+  }
+  const warm = '255,175,115', cool = '120,170,255';
+  function line(x1, y1, x2, y2, c) {
+    const a = Math.abs(c);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+    ctx.strokeStyle = 'rgba(' + (c >= 0 ? warm : cool) + ',' + (0.05 + Math.min(0.8, a * 0.9)).toFixed(3) + ')';
+    ctx.lineWidth = 0.5 + Math.min(2, a * 1.8); ctx.stroke();
+  }
+  function glow(p, v, r0) {
+    const a = Math.min(1, Math.abs(v)), col = v >= 0 ? warm : cool;
+    ctx.beginPath(); ctx.arc(p[0], p[1], r0 + a * 3, 0, 6.2832);
+    ctx.fillStyle = 'rgba(' + col + ',' + (0.25 + a * 0.7).toFixed(3) + ')'; ctx.fill();
+    if (a > 0.3) {
+      const rad = 8 + a * 16, g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], rad);
+      g.addColorStop(0, 'rgba(255,245,235,' + (a * 0.9).toFixed(3) + ')');
+      g.addColorStop(0.3, 'rgba(' + col + ',' + (a * 0.45).toFixed(3) + ')');
+      g.addColorStop(1, 'rgba(' + col + ',0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], rad, 0, 6.2832); ctx.fill();
+    }
+  }
+  function ch(c) { return c === ' ' ? '_' : c; }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H_);
+    for (let i = 0; i < IN; i++) dX[i] += (stD.x[i] * 1.6 - dX[i]) * 0.2;
+    for (let j = 0; j < H; j++) dH[j] += (stD.h[j] - dH[j]) * 0.2;
+    for (let k = 0; k < V; k++) dP[k] += (Math.sqrt(stD.p[k]) - dP[k]) * 0.2;
+    if (frame % 30 === 0) pickEdges();
+
+    ctx.globalCompositeOperation = 'source-over';
+    for (const e of eIn) line(pIn[e.i][0], pIn[e.i][1], pH[e.j][0], pH[e.j][1], e.w * dX[e.i]);
+    for (const e of eOut) line(pH[e.j][0], pH[e.j][1], pO[e.k][0], pO[e.k][1], e.w * dH[e.j]);
+
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < IN; i++) glow(pIn[i], dX[i], 2);
+    for (let j = 0; j < H; j++) glow(pH[j], dH[j], 2.4);
+    for (let k = 0; k < V; k++) glow(pO[k], dP[k], 2);
+    ctx.globalCompositeOperation = 'source-over';
+
+    ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
+    ctx.fillStyle = 'rgba(143,208,245,0.6)';
+    ctx.textAlign = 'center';
+    ctx.fillText('last 6 characters', pIn[0][0], 58);
+    ctx.fillText('hidden layer', W * 0.5, 58);
+    ctx.fillText('next character', pO[0][0] + 6, 58);
+    ctx.font = '13px ui-monospace, Menlo, Consolas, monospace';
+    ctx.textAlign = 'right'; ctx.fillStyle = '#ffd9bd';
+    for (let c = 0; c < C; c++) if (dispCtx.length) ctx.fillText(ch(vocab[dispCtx[c]]), pIn[0][0] - 16, (pIn[c * E][1] + pIn[c * E + E - 1][1]) / 2 + 4);
+    ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
+    ctx.textAlign = 'left';
+    for (let k = 0; k < V; k++) {
+      ctx.fillStyle = k === picked ? '#ffd9bd' : 'rgba(143,208,245,0.6)';
+      ctx.fillText(ch(vocab[k]), pO[k][0] + 12, pO[k][1] + 4);
+    }
+    if (picked >= 0) { ctx.beginPath(); ctx.arc(pO[picked][0], pO[picked][1], 8, 0, 6.2832); ctx.strokeStyle = 'rgba(255,217,189,0.9)'; ctx.lineWidth = 1.2; ctx.stroke(); }
+
+    // loss curves: amber = training, blue = held-out
+    const x0 = W - 150, y0 = 18, w = 130, h = 34;
+    ctx.strokeStyle = 'rgba(124,138,160,0.35)'; ctx.lineWidth = 1; ctx.strokeRect(x0, y0, w, h);
+    const plot = (arr, col) => {
+      ctx.beginPath();
+      arr.forEach((v, n) => { const x = x0 + n / 159 * w, y = y0 + h - Math.min(1, v / 3.5) * h; n ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+      ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke();
+    };
+    plot(vhist, 'rgba(120,170,255,0.95)'); plot(hist, 'rgba(255,175,115,0.95)');
+    ctx.fillStyle = 'rgba(124,138,160,0.8)'; ctx.font = '10px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'right';
+    ctx.fillText('loss', x0 - 6, y0 + 12);
+  }
+
+  /* ---------- loop ---------- */
+  let training = true, last = performance.now(), genT = 0, statT = 0;
+  function loop(now) {
+    const dt = Math.min((now - last) / 1000, 0.1); last = now; frame++;
+    if (training) { const t0 = performance.now(); for (let n = 0; n < 12 && performance.now() - t0 < 10; n++) trainBatch(BATCH); }
+    genT += dt; if (genT > 0.17) { genT = 0; genStep(); }
+    statT += dt;
+    if (statT > 0.2) {
+      statT = 0;
+      $('sS').textContent = steps; $('sL').textContent = loss.toFixed(2);
+      $('sV').textContent = valLoss.toFixed(2); $('sA').textContent = Math.round(valAcc * 100) + '%';
+    }
+    draw(); requestAnimationFrame(loop);
+  }
+
+  /* ---------- controls ---------- */
+  $('train').addEventListener('click', function () { training = !training; this.textContent = training ? 'Pause training' : 'Resume training'; });
+  $('reset').addEventListener('click', function () { init(); });
+  $('temp').addEventListener('input', function () { temp = +this.value; $('sT').textContent = temp.toFixed(2); });
+  const useSeed = () => setSeed($('seed').value || 'the');
+  $('go').addEventListener('click', useSeed);
+  $('seed').addEventListener('keydown', e => { if (e.key === 'Enter') useSeed(); });
+
+  init();
+  $('sP').textContent = (Emb.length + W1.length + b1.length + W2.length + b2.length).toLocaleString('en-US');
+  window.addEventListener('resize', resize); resize();
+  setSeed('the'); genStep();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
